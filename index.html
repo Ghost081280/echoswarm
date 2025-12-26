@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>ECHOSWARM | Drone Detection Network</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        :root {
+            --bg-primary: #05080a;
+            --bg-secondary: #0a1014;
+            --bg-card: #111a20;
+            --accent-cyan: #00e5ff;
+            --accent-lime: #b4ff39;
+            --accent-orange: #ff6b35;
+            --accent-magenta: #ff00aa;
+            --accent-yellow: #ffd000;
+            --accent-red: #ff3355;
+            --accent-blue: #4488ff;
+            --text-primary: #ffffff;
+            --text-secondary: #667788;
+            --grid-color: rgba(0, 229, 255, 0.04);
+        }
+
+        html, body {
+            height: 100%;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+        }
+
+        /* Grid background */
+        .grid-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(var(--grid-color) 1px, transparent 1px),
+                linear-gradient(90deg, var(--grid-color) 1px, transparent 1px);
+            background-size: 25px 25px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* Header */
+        .header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 52px;
+            background: rgba(5, 8, 10, 0.95);
+            border-bottom: 1px solid rgba(0, 229, 255, 0.12);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 14px;
+            z-index: 100;
+        }
+
+        .logo {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.1rem;
+            font-weight: 900;
+            letter-spacing: 3px;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 20px rgba(0, 229, 255, 0.5);
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-badge {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            padding: 4px 10px;
+            background: rgba(180, 255, 57, 0.1);
+            border: 1px solid rgba(180, 255, 57, 0.3);
+            border-radius: 4px;
+            color: var(--accent-lime);
+        }
+
+        .status-dot {
+            width: 5px;
+            height: 5px;
+            background: var(--accent-lime);
+            border-radius: 50%;
+            animation: blink 1.5s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .gps-badge {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.6rem;
+            color: var(--text-secondary);
+            padding: 4px 8px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 4px;
+        }
+
+        /* Map container */
+        .map-container {
+            position: fixed;
+            top: 52px;
+            left: 0;
+            right: 0;
+            bottom: 130px;
+            z-index: 1;
+            overflow: hidden;
+        }
+
+        /* Preloaded map (simulated satellite/terrain) */
+        .offline-map {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(ellipse at 30% 40%, rgba(34, 60, 34, 0.4) 0%, transparent 50%),
+                radial-gradient(ellipse at 70% 60%, rgba(34, 60, 34, 0.3) 0%, transparent 40%),
+                radial-gradient(ellipse at 50% 30%, rgba(50, 70, 50, 0.3) 0%, transparent 30%),
+                linear-gradient(180deg, #0a1510 0%, #0d1a14 50%, #0a1510 100%);
+        }
+
+        /* Map grid overlay */
+        .map-grid {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background-image: 
+                linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+            background-size: 50px 50px;
+        }
+
+        /* Structure outline on map */
+        .structure {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 45%;
+            height: 35%;
+            border: 2px solid rgba(255, 255, 255, 0.25);
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .structure::before {
+            content: 'SCAN AREA';
+            position: absolute;
+            top: -22px;
+            left: 0;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.55rem;
+            color: rgba(255, 255, 255, 0.4);
+            letter-spacing: 2px;
+        }
+
+        .structure-room {
+            position: absolute;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+        }
+
+        .structure-room.r1 { left: 0; top: 0; width: 50%; height: 50%; }
+        .structure-room.r2 { right: 0; top: 0; width: 50%; height: 50%; }
+        .structure-room.r3 { left: 0; bottom: 0; width: 60%; height: 50%; }
+        .structure-room.r4 { right: 0; bottom: 0; width: 40%; height: 50%; }
+
+        /* Scan pulse effect */
+        .scan-pulse {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            width: 80%;
+            height: 80%;
+            border: 1px solid var(--accent-cyan);
+            border-radius: 50%;
+            opacity: 0;
+            animation: scanPulse 4s ease-out infinite;
+        }
+
+        .scan-pulse:nth-child(2) { animation-delay: 1.33s; }
+        .scan-pulse:nth-child(3) { animation-delay: 2.66s; }
+
+        @keyframes scanPulse {
+            0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0.6; }
+            100% { transform: translate(-50%, -50%) scale(1.2); opacity: 0; }
+        }
+
+        /* Drone icon SVG */
+        .drone {
+            position: absolute;
+            width: 44px;
+            height: 44px;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        .drone:active {
+            transform: translate(-50%, -50%) scale(0.92);
+        }
+
+        .drone-icon {
+            width: 100%;
+            height: 100%;
+            position: relative;
+        }
+
+        .drone-icon svg {
+            width: 100%;
+            height: 100%;
+            filter: drop-shadow(0 0 8px rgba(0, 229, 255, 0.6));
+        }
+
+        .drone-label {
+            position: absolute;
+            bottom: -14px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Orbitron', monospace;
+            font-size: 0.55rem;
+            color: var(--accent-cyan);
+            letter-spacing: 1px;
+            white-space: nowrap;
+            text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+        }
+
+        .drone-signal {
+            position: absolute;
+            width: 80px;
+            height: 80px;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            border: 1px solid rgba(0, 229, 255, 0.15);
+            border-radius: 50%;
+            pointer-events: none;
+        }
+
+        /* Signal lines between drones */
+        .signal-line {
+            position: absolute;
+            height: 1px;
+            transform-origin: left center;
+            z-index: 10;
+            pointer-events: none;
+            overflow: hidden;
+        }
+
+        .signal-line-bg {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, 
+                rgba(0, 229, 255, 0.05),
+                rgba(0, 229, 255, 0.15),
+                rgba(0, 229, 255, 0.05)
+            );
+        }
+
+        .signal-line-pulse {
+            position: absolute;
+            width: 30px;
+            height: 3px;
+            top: -1px;
+            background: linear-gradient(90deg, transparent, var(--accent-cyan), transparent);
+            animation: signalMove 2.5s linear infinite;
+        }
+
+        @keyframes signalMove {
+            0% { left: -30px; }
+            100% { left: 100%; }
+        }
+
+        /* Targets */
+        .target {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            z-index: 25;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+
+        .target:active {
+            transform: translate(-50%, -50%) scale(0.9);
+        }
+
+        .target-marker {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .target-marker.human {
+            background: radial-gradient(circle, var(--accent-orange) 30%, rgba(255, 107, 53, 0.4) 100%);
+            box-shadow: 0 0 15px var(--accent-orange), 0 0 30px rgba(255, 107, 53, 0.4);
+        }
+
+        .target-marker.animal {
+            background: radial-gradient(circle, var(--accent-yellow) 30%, rgba(255, 208, 0, 0.4) 100%);
+            box-shadow: 0 0 15px var(--accent-yellow), 0 0 30px rgba(255, 208, 0, 0.4);
+        }
+
+        .target-marker.unknown {
+            background: radial-gradient(circle, var(--accent-magenta) 30%, rgba(255, 0, 170, 0.4) 100%);
+            box-shadow: 0 0 15px var(--accent-magenta), 0 0 30px rgba(255, 0, 170, 0.4);
+        }
+
+        .target-marker-icon {
+            font-size: 0.7rem;
+        }
+
+        .target-ring {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            border-radius: 50%;
+            animation: targetRing 2s ease-out infinite;
+        }
+
+        .target-marker.human .target-ring { border: 2px solid var(--accent-orange); }
+        .target-marker.animal .target-ring { border: 2px solid var(--accent-yellow); }
+        .target-marker.unknown .target-ring { border: 2px solid var(--accent-magenta); }
+
+        @keyframes targetRing {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(2.5); opacity: 0; }
+        }
+
+        .target-label {
+            position: absolute;
+            top: -18px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-family: 'Orbitron', monospace;
+            font-size: 0.55rem;
+            color: var(--text-primary);
+            background: rgba(0, 0, 0, 0.75);
+            padding: 2px 6px;
+            border-radius: 3px;
+            white-space: nowrap;
+        }
+
+        /* Bottom panel */
+        .bottom-panel {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 130px;
+            background: rgba(5, 8, 10, 0.97);
+            border-top: 1px solid rgba(0, 229, 255, 0.12);
+            padding: 10px 12px;
+            z-index: 100;
+        }
+
+        .stats-row {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+            margin-bottom: 8px;
+        }
+
+        .stat-box {
+            background: rgba(0, 229, 255, 0.03);
+            border: 1px solid rgba(0, 229, 255, 0.08);
+            border-radius: 6px;
+            padding: 8px 6px;
+            text-align: center;
+        }
+
+        .stat-num {
+            font-family: 'Orbitron', monospace;
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--accent-cyan);
+        }
+
+        .stat-lbl {
+            font-size: 0.55rem;
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            margin-top: 2px;
+        }
+
+        /* Log */
+        .log-container {
+            height: 48px;
+            overflow: hidden;
+        }
+
+        .log-title {
+            font-size: 0.55rem;
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+
+        .log-list {
+            font-size: 0.68rem;
+            line-height: 1.5;
+        }
+
+        .log-item {
+            display: flex;
+            gap: 8px;
+            animation: logSlide 0.3s ease;
+        }
+
+        @keyframes logSlide {
+            from { opacity: 0; transform: translateX(-10px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .log-ts {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.6rem;
+            color: var(--accent-cyan);
+        }
+
+        .log-txt { color: var(--text-secondary); }
+        .log-txt.warn { color: var(--accent-orange); }
+        .log-txt.ok { color: var(--accent-lime); }
+
+        /* Modal */
+        .modal-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 500;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-bg.open {
+            display: flex;
+        }
+
+        .modal-box {
+            width: 100%;
+            max-width: 380px;
+            max-height: 85vh;
+            overflow-y: auto;
+            background: var(--bg-card);
+            border: 1px solid rgba(0, 229, 255, 0.15);
+            border-radius: 12px;
+            animation: modalPop 0.25s ease;
+        }
+
+        @keyframes modalPop {
+            from { opacity: 0; transform: scale(0.9); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        .modal-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 16px;
+            border-bottom: 1px solid rgba(0, 229, 255, 0.1);
+        }
+
+        .modal-title {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.9rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .modal-x {
+            width: 30px;
+            height: 30px;
+            background: rgba(255, 255, 255, 0.08);
+            border: none;
+            border-radius: 50%;
+            color: var(--text-primary);
+            font-size: 1.1rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            padding: 16px;
+        }
+
+        /* Type badge */
+        .type-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 1px;
+            margin-bottom: 14px;
+        }
+
+        .type-badge.human {
+            background: rgba(255, 107, 53, 0.15);
+            border: 1px solid var(--accent-orange);
+            color: var(--accent-orange);
+        }
+
+        .type-badge.animal {
+            background: rgba(255, 208, 0, 0.15);
+            border: 1px solid var(--accent-yellow);
+            color: var(--accent-yellow);
+        }
+
+        .type-badge.unknown {
+            background: rgba(255, 0, 170, 0.15);
+            border: 1px solid var(--accent-magenta);
+            color: var(--accent-magenta);
+        }
+
+        .type-badge.drone {
+            background: rgba(0, 229, 255, 0.15);
+            border: 1px solid var(--accent-cyan);
+            color: var(--accent-cyan);
+        }
+
+        /* Detail grid */
+        .detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .detail-cell {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+            padding: 10px;
+        }
+
+        .detail-cell.wide {
+            grid-column: span 2;
+        }
+
+        .detail-lbl {
+            font-size: 0.55rem;
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            margin-bottom: 3px;
+        }
+
+        .detail-val {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: var(--text-primary);
+        }
+
+        .detail-val.cyan { color: var(--accent-cyan); }
+        .detail-val.lime { color: var(--accent-lime); }
+        .detail-val.orange { color: var(--accent-orange); }
+        .detail-val.yellow { color: var(--accent-yellow); }
+        .detail-val.red { color: var(--accent-red); }
+
+        /* Progress bar */
+        .prog-bar {
+            height: 5px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 3px;
+            margin-top: 5px;
+            overflow: hidden;
+        }
+
+        .prog-fill {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 0.3s ease;
+        }
+
+        .prog-fill.cyan { background: var(--accent-cyan); }
+        .prog-fill.lime { background: var(--accent-lime); }
+        .prog-fill.yellow { background: var(--accent-yellow); }
+        .prog-fill.orange { background: var(--accent-orange); }
+        .prog-fill.red { background: var(--accent-red); }
+
+        /* Section divider */
+        .section-div {
+            margin: 14px 0;
+            padding-top: 14px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .section-title {
+            font-size: 0.55rem;
+            color: var(--text-secondary);
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        /* History list */
+        .hist-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.65rem;
+            padding: 5px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+        }
+
+        .hist-time {
+            font-family: 'Orbitron', monospace;
+            color: var(--accent-cyan);
+        }
+
+        .hist-evt {
+            color: var(--text-secondary);
+        }
+
+        /* Coords display */
+        .coords-display {
+            font-family: 'Orbitron', monospace;
+            font-size: 0.75rem;
+            color: var(--accent-lime);
+            background: rgba(0, 0, 0, 0.4);
+            padding: 6px 10px;
+            border-radius: 4px;
+            margin-top: 6px;
+        }
+
+        /* Loading */
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg-primary);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 0.4s ease;
+        }
+
+        .loading-screen.hide {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .loader {
+            width: 50px;
+            height: 50px;
+            border: 2px solid rgba(0, 229, 255, 0.1);
+            border-top-color: var(--accent-cyan);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .loader-text {
+            margin-top: 16px;
+            font-family: 'Orbitron', monospace;
+            font-size: 0.7rem;
+            letter-spacing: 2px;
+            color: var(--accent-cyan);
+        }
+
+        /* Map preload indicator */
+        .map-status {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.6rem;
+            padding: 4px 10px;
+            background: rgba(0, 0, 0, 0.7);
+            border: 1px solid rgba(180, 255, 57, 0.3);
+            border-radius: 4px;
+            color: var(--accent-lime);
+            z-index: 30;
+        }
+
+        .map-status-dot {
+            width: 5px;
+            height: 5px;
+            background: var(--accent-lime);
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loader"></div>
+        <div class="loader-text">INITIALIZING SWARM</div>
+    </div>
+
+    <!-- Background -->
+    <div class="grid-bg"></div>
+
+    <!-- Header -->
+    <header class="header">
+        <div class="logo">ECHOSWARM</div>
+        <div class="header-right">
+            <div class="gps-badge" id="gpsCoords">---, ---</div>
+            <div class="status-badge">
+                <div class="status-dot"></div>
+                <span>LIVE</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Map area -->
+    <div class="map-container" id="mapContainer">
+        <div class="offline-map"></div>
+        <div class="map-grid"></div>
+        
+        <div class="map-status">
+            <div class="map-status-dot"></div>
+            <span>MAP CACHED</span>
+        </div>
+        
+        <div class="scan-pulse"></div>
+        <div class="scan-pulse"></div>
+        <div class="scan-pulse"></div>
+        
+        <div class="structure">
+            <div class="structure-room r1"></div>
+            <div class="structure-room r2"></div>
+            <div class="structure-room r3"></div>
+            <div class="structure-room r4"></div>
+        </div>
+        
+        <!-- Drones and targets added via JS -->
+    </div>
+
+    <!-- Bottom panel -->
+    <div class="bottom-panel">
+        <div class="stats-row">
+            <div class="stat-box">
+                <div class="stat-num" id="statDrones">4</div>
+                <div class="stat-lbl">DRONES</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-num" id="statTargets">0</div>
+                <div class="stat-lbl">TARGETS</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-num" id="statMesh">--%</div>
+                <div class="stat-lbl">MESH</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-num" id="statArea">--m²</div>
+                <div class="stat-lbl">AREA</div>
+            </div>
+        </div>
+        <div class="log-container">
+            <div class="log-title">LOG</div>
+            <div class="log-list" id="logList"></div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal-bg" id="modalBg">
+        <div class="modal-box">
+            <div class="modal-head">
+                <div class="modal-title" id="modalTitle">DETAILS</div>
+                <button class="modal-x" id="modalClose">×</button>
+            </div>
+            <div class="modal-content" id="modalContent"></div>
+        </div>
+    </div>
+
+    <script>
+        // Drone SVG icon
+        const DRONE_SVG = `<svg viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="50" cy="50" r="12" fill="#00e5ff" fill-opacity="0.3" stroke="#00e5ff" stroke-width="2"/>
+            <line x1="50" y1="38" x2="50" y2="15" stroke="#00e5ff" stroke-width="2"/>
+            <line x1="50" y1="62" x2="50" y2="85" stroke="#00e5ff" stroke-width="2"/>
+            <line x1="38" y1="50" x2="15" y2="50" stroke="#00e5ff" stroke-width="2"/>
+            <line x1="62" y1="50" x2="85" y2="50" stroke="#00e5ff" stroke-width="2"/>
+            <circle cx="15" cy="50" r="8" fill="#00e5ff" fill-opacity="0.2" stroke="#00e5ff" stroke-width="1.5"/>
+            <circle cx="85" cy="50" r="8" fill="#00e5ff" fill-opacity="0.2" stroke="#00e5ff" stroke-width="1.5"/>
+            <circle cx="50" cy="15" r="8" fill="#00e5ff" fill-opacity="0.2" stroke="#00e5ff" stroke-width="1.5"/>
+            <circle cx="50" cy="85" r="8" fill="#00e5ff" fill-opacity="0.2" stroke="#00e5ff" stroke-width="1.5"/>
+            <circle cx="50" cy="50" r="5" fill="#00e5ff"/>
+        </svg>`;
+
+        // State
+        const state = {
+            // Simulated mission location (would be preloaded before deployment)
+            missionCenter: { lat: 40.7589, lng: -73.9851 }, // Example: Times Square area
+            
+            drones: [
+                { 
+                    id: 'E1', x: 18, y: 18, 
+                    lat: 40.7595, lng: -73.9860,
+                    battery: 94, signal: 98, 
+                    cpu: 34, temp: 42, mem: 2.1, storage: 12.4,
+                    altitude: 25, speed: 0, uptime: 847,
+                    model: 'Pi 4B 8GB', firmware: 'v2.4.1'
+                },
+                { 
+                    id: 'E2', x: 82, y: 18, 
+                    lat: 40.7595, lng: -73.9842,
+                    battery: 87, signal: 95, 
+                    cpu: 41, temp: 45, mem: 2.3, storage: 11.8,
+                    altitude: 28, speed: 0.2, uptime: 845,
+                    model: 'Pi 4B 8GB', firmware: 'v2.4.1'
+                },
+                { 
+                    id: 'E3', x: 18, y: 82, 
+                    lat: 40.7583, lng: -73.9860,
+                    battery: 91, signal: 97, 
+                    cpu: 38, temp: 43, mem: 2.0, storage: 13.1,
+                    altitude: 24, speed: 0.1, uptime: 842,
+                    model: 'Pi 4B 8GB', firmware: 'v2.4.1'
+                },
+                { 
+                    id: 'E4', x: 82, y: 82, 
+                    lat: 40.7583, lng: -73.9842,
+                    battery: 89, signal: 96, 
+                    cpu: 36, temp: 44, mem: 2.2, storage: 12.9,
+                    altitude: 26, speed: 0, uptime: 840,
+                    model: 'Pi 4B 8GB', firmware: 'v2.4.1'
+                }
+            ],
+            targets: [],
+            logs: [],
+            meshStrength: 97,
+            targetCounter: 0
+        };
+
+        // DOM refs
+        const mapContainer = document.getElementById('mapContainer');
+        const modalBg = document.getElementById('modalBg');
+        const modalTitle = document.getElementById('modalTitle');
+        const modalContent = document.getElementById('modalContent');
+        const loadingScreen = document.getElementById('loadingScreen');
+
+        // Format helpers
+        const fmtTime = (d) => d.toTimeString().slice(0, 8);
+        const fmtCoord = (n, isLat) => {
+            const dir = isLat ? (n >= 0 ? 'N' : 'S') : (n >= 0 ? 'E' : 'W');
+            return Math.abs(n).toFixed(4) + '°' + dir;
+        };
+        const fmtUptime = (s) => {
+            const h = Math.floor(s / 3600);
+            const m = Math.floor((s % 3600) / 60);
+            return `${h}h ${m}m`;
+        };
+
+        // Init
+        function init() {
+            renderDrones();
+            renderSignalLines();
+            updateGpsDisplay();
+            
+            setTimeout(() => {
+                loadingScreen.classList.add('hide');
+                log('Swarm online', 'ok');
+                log('4 drones connected');
+                updateStats();
+            }, 1500);
+
+            setTimeout(() => {
+                log('Scanning area...');
+                startTargetSim();
+            }, 2800);
+
+            document.getElementById('modalClose').onclick = closeModal;
+            modalBg.onclick = (e) => { if (e.target === modalBg) closeModal(); };
+
+            setInterval(tick, 2500);
+            setInterval(updateGpsDisplay, 5000);
+        }
+
+        // Render drones
+        function renderDrones() {
+            state.drones.forEach(d => {
+                const el = document.createElement('div');
+                el.className = 'drone';
+                el.id = `drone-${d.id}`;
+                el.style.left = `${d.x}%`;
+                el.style.top = `${d.y}%`;
+                el.innerHTML = `
+                    <div class="drone-signal"></div>
+                    <div class="drone-icon">${DRONE_SVG}</div>
+                    <div class="drone-label">${d.id}</div>
+                `;
+                el.onclick = () => openDroneModal(d);
+                mapContainer.appendChild(el);
+            });
+        }
+
+        // Signal lines
+        function renderSignalLines() {
+            const pairs = [['E1','E2'],['E2','E4'],['E4','E3'],['E3','E1'],['E1','E4'],['E2','E3']];
+            pairs.forEach(([id1, id2], i) => {
+                const d1 = state.drones.find(d => d.id === id1);
+                const d2 = state.drones.find(d => d.id === id2);
+                const dx = d2.x - d1.x;
+                const dy = d2.y - d1.y;
+                const len = Math.sqrt(dx*dx + dy*dy);
+                const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+                
+                const line = document.createElement('div');
+                line.className = 'signal-line';
+                line.style.left = `${d1.x}%`;
+                line.style.top = `${d1.y}%`;
+                line.style.width = `${len}%`;
+                line.style.transform = `rotate(${angle}deg)`;
+                line.innerHTML = `
+                    <div class="signal-line-bg"></div>
+                    <div class="signal-line-pulse" style="animation-delay: ${i * 0.4}s"></div>
+                `;
+                mapContainer.appendChild(line);
+            });
+        }
+
+        // Update GPS display
+        function updateGpsDisplay() {
+            const c = state.missionCenter;
+            document.getElementById('gpsCoords').textContent = 
+                `${fmtCoord(c.lat, true)} ${fmtCoord(c.lng, false)}`;
+        }
+
+        // Add target
+        function addTarget(x, y, type) {
+            state.targetCounter++;
+            const id = state.targetCounter;
+            
+            // Calculate lat/lng based on position
+            const latOffset = (50 - y) * 0.0002;
+            const lngOffset = (x - 50) * 0.0002;
+            
+            const target = {
+                id, x, y, type,
+                lat: state.missionCenter.lat + latOffset,
+                lng: state.missionCenter.lng + lngOffset,
+                confidence: 55 + Math.floor(Math.random() * 40),
+                size: type === 'human' ? (155 + Math.floor(Math.random() * 35)) : (25 + Math.floor(Math.random() * 50)),
+                speed: Math.random() * 1.8,
+                heading: Math.floor(Math.random() * 360),
+                signalStrength: 65 + Math.floor(Math.random() * 30),
+                firstSeen: new Date(),
+                history: [{ time: new Date(), event: 'First detected' }]
+            };
+            
+            state.targets.push(target);
+            renderTarget(target);
+            updateStats();
+            
+            const label = type === 'human' ? 'Human' : type === 'animal' ? 'Animal' : 'Unknown';
+            log(`${label} detected — T${id}`, 'warn');
+            
+            if (target.speed > 0.4) animateTarget(target);
+        }
+
+        // Render target
+        function renderTarget(t) {
+            const icon = t.type === 'human' ? '👤' : t.type === 'animal' ? '🐕' : '❓';
+            const el = document.createElement('div');
+            el.className = 'target';
+            el.id = `target-${t.id}`;
+            el.style.left = `${t.x}%`;
+            el.style.top = `${t.y}%`;
+            el.innerHTML = `
+                <div class="target-marker ${t.type}">
+                    <div class="target-ring"></div>
+                    <span class="target-marker-icon">${icon}</span>
+                </div>
+                <div class="target-label">T${t.id}</div>
+            `;
+            el.onclick = () => openTargetModal(t);
+            mapContainer.appendChild(el);
+        }
+
+        // Animate target
+        function animateTarget(t) {
+            const move = () => {
+                if (!state.targets.find(x => x.id === t.id)) return;
+                
+                const rad = (t.heading + (Math.random() - 0.5) * 40) * Math.PI / 180;
+                const dist = t.speed * 1.5;
+                t.x += Math.cos(rad) * dist;
+                t.y += Math.sin(rad) * dist;
+                
+                if (t.x < 30 || t.x > 70) t.heading = 180 - t.heading;
+                if (t.y < 35 || t.y > 65) t.heading = -t.heading;
+                t.x = Math.max(28, Math.min(72, t.x));
+                t.y = Math.max(33, Math.min(67, t.y));
+                
+                // Update lat/lng
+                const latOffset = (50 - t.y) * 0.0002;
+                const lngOffset = (t.x - 50) * 0.0002;
+                t.lat = state.missionCenter.lat + latOffset;
+                t.lng = state.missionCenter.lng + lngOffset;
+                
+                const el = document.getElementById(`target-${t.id}`);
+                if (el) {
+                    el.style.left = `${t.x}%`;
+                    el.style.top = `${t.y}%`;
+                }
+                
+                setTimeout(move, 1800 + Math.random() * 1500);
+            };
+            setTimeout(move, 2000);
+        }
+
+        // Open drone modal
+        function openDroneModal(d) {
+            modalTitle.textContent = `DRONE ${d.id}`;
+            
+            const batClass = d.battery > 50 ? 'lime' : d.battery > 25 ? 'yellow' : 'red';
+            const tempClass = d.temp < 50 ? 'lime' : d.temp < 65 ? 'yellow' : 'red';
+            const cpuClass = d.cpu < 60 ? 'lime' : d.cpu < 80 ? 'yellow' : 'red';
+            
+            modalContent.innerHTML = `
+                <div class="type-badge drone">🛸 ACTIVE DRONE</div>
+                
+                <div class="detail-grid">
+                    <div class="detail-cell">
+                        <div class="detail-lbl">BATTERY</div>
+                        <div class="detail-val ${batClass}">${d.battery}%</div>
+                        <div class="prog-bar"><div class="prog-fill ${batClass}" style="width:${d.battery}%"></div></div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">SIGNAL</div>
+                        <div class="detail-val cyan">${d.signal}%</div>
+                        <div class="prog-bar"><div class="prog-fill cyan" style="width:${d.signal}%"></div></div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">ALTITUDE</div>
+                        <div class="detail-val">${d.altitude}m</div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">SPEED</div>
+                        <div class="detail-val">${d.speed.toFixed(1)} m/s</div>
+                    </div>
+                </div>
+                
+                <div class="section-div">
+                    <div class="section-title">RASPBERRY PI STATUS</div>
+                    <div class="detail-grid">
+                        <div class="detail-cell">
+                            <div class="detail-lbl">MODEL</div>
+                            <div class="detail-val">${d.model}</div>
+                        </div>
+                        <div class="detail-cell">
+                            <div class="detail-lbl">FIRMWARE</div>
+                            <div class="detail-val cyan">${d.firmware}</div>
+                        </div>
+                        <div class="detail-cell">
+                            <div class="detail-lbl">CPU LOAD</div>
+                            <div class="detail-val ${cpuClass}">${d.cpu}%</div>
+                            <div class="prog-bar"><div class="prog-fill ${cpuClass}" style="width:${d.cpu}%"></div></div>
+                        </div>
+                        <div class="detail-cell">
+                            <div class="detail-lbl">TEMP</div>
+                            <div class="detail-val ${tempClass}">${d.temp}°C</div>
+                            <div class="prog-bar"><div class="prog-fill ${tempClass}" style="width:${d.temp}%"></div></div>
+                        </div>
+                        <div class="detail-cell">
+                            <div class="detail-lbl">MEMORY</div>
+                            <div class="detail-val">${d.mem.toFixed(1)} GB</div>
+                        </div>
+                        <div class="detail-cell">
+                            <div class="detail-lbl">STORAGE USED</div>
+                            <div class="detail-val">${d.storage.toFixed(1)} GB</div>
+                        </div>
+                        <div class="detail-cell wide">
+                            <div class="detail-lbl">UPTIME</div>
+                            <div class="detail-val cyan">${fmtUptime(d.uptime)}</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="section-div">
+                    <div class="section-title">GPS POSITION</div>
+                    <div class="coords-display">
+                        ${fmtCoord(d.lat, true)}<br>
+                        ${fmtCoord(d.lng, false)}
+                    </div>
+                </div>
+            `;
+            
+            modalBg.classList.add('open');
+        }
+
+        // Open target modal
+        function openTargetModal(t) {
+            modalTitle.textContent = `TARGET T${t.id}`;
+            
+            const icon = t.type === 'human' ? '👤' : t.type === 'animal' ? '🐕' : '❓';
+            const label = t.type === 'human' ? 'HUMAN' : t.type === 'animal' ? 'ANIMAL' : 'UNKNOWN';
+            const confClass = t.confidence > 75 ? 'lime' : t.confidence > 50 ? 'yellow' : 'orange';
+            const moveLabel = t.speed > 1 ? 'Fast' : t.speed > 0.4 ? 'Moving' : 'Still';
+            const arrow = getArrow(t.heading);
+            
+            const elapsed = Math.floor((new Date() - t.firstSeen) / 1000);
+            const elapsedStr = elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed/60)}m ${elapsed%60}s`;
+            
+            modalContent.innerHTML = `
+                <div class="type-badge ${t.type}">${icon} ${label}</div>
+                
+                <div class="detail-grid">
+                    <div class="detail-cell">
+                        <div class="detail-lbl">CONFIDENCE</div>
+                        <div class="detail-val ${confClass}">${t.confidence}%</div>
+                        <div class="prog-bar"><div class="prog-fill ${confClass}" style="width:${t.confidence}%"></div></div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">SIGNAL</div>
+                        <div class="detail-val cyan">${t.signalStrength}%</div>
+                        <div class="prog-bar"><div class="prog-fill cyan" style="width:${t.signalStrength}%"></div></div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">EST. SIZE</div>
+                        <div class="detail-val">${t.size} cm</div>
+                    </div>
+                    <div class="detail-cell">
+                        <div class="detail-lbl">TRACKING</div>
+                        <div class="detail-val">${elapsedStr}</div>
+                    </div>
+                    <div class="detail-cell wide">
+                        <div class="detail-lbl">MOVEMENT</div>
+                        <div class="detail-val">${arrow} ${moveLabel} — ${t.heading}° @ ${t.speed.toFixed(1)} m/s</div>
+                    </div>
+                </div>
+                
+                <div class="section-div">
+                    <div class="section-title">GPS POSITION</div>
+                    <div class="coords-display">
+                        ${fmtCoord(t.lat, true)}<br>
+                        ${fmtCoord(t.lng, false)}
+                    </div>
+                </div>
+                
+                <div class="section-div">
+                    <div class="section-title">DETECTION HISTORY</div>
+                    ${t.history.slice(0, 5).map(h => `
+                        <div class="hist-item">
+                            <span class="hist-time">${fmtTime(h.time)}</span>
+                            <span class="hist-evt">${h.event}</span>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+            
+            modalBg.classList.add('open');
+        }
+
+        function closeModal() {
+            modalBg.classList.remove('open');
+        }
+
+        function getArrow(h) {
+            if (h >= 337.5 || h < 22.5) return '↑';
+            if (h >= 22.5 && h < 67.5) return '↗';
+            if (h >= 67.5 && h < 112.5) return '→';
+            if (h >= 112.5 && h < 157.5) return '↘';
+            if (h >= 157.5 && h < 202.5) return '↓';
+            if (h >= 202.5 && h < 247.5) return '↙';
+            if (h >= 247.5 && h < 292.5) return '←';
+            return '↖';
+        }
+
+        // Logging
+        function log(msg, type = '') {
+            const ts = fmtTime(new Date());
+            state.logs.unshift({ ts, msg, type });
+            if (state.logs.length > 3) state.logs.pop();
+            
+            document.getElementById('logList').innerHTML = state.logs.map(l => `
+                <div class="log-item">
+                    <span class="log-ts">${l.ts}</span>
+                    <span class="log-txt ${l.type}">${l.msg}</span>
+                </div>
+            `).join('');
+        }
+
+        // Stats
+        function updateStats() {
+            document.getElementById('statTargets').textContent = state.targets.length;
+            document.getElementById('statMesh').textContent = `${state.meshStrength}%`;
+            document.getElementById('statArea').textContent = '~920m²';
+        }
+
+        // Simulation
+        function startTargetSim() {
+            setTimeout(() => addTarget(42, 45, 'human'), 2000);
+            setTimeout(() => addTarget(58, 52, 'animal'), 5500);
+        }
+
+        function tick() {
+            // Maybe add new target
+            if (Math.random() > 0.82 && state.targets.length < 5) {
+                const x = 32 + Math.random() * 36;
+                const y = 38 + Math.random() * 24;
+                const types = ['human', 'human', 'animal', 'unknown'];
+                addTarget(x, y, types[Math.floor(Math.random() * types.length)]);
+            }
+            
+            // Update targets
+            state.targets.forEach(t => {
+                t.confidence = Math.min(99, Math.max(35, t.confidence + (Math.random() - 0.5) * 12));
+                t.signalStrength = Math.min(99, Math.max(45, t.signalStrength + (Math.random() - 0.5) * 10));
+                
+                if (Math.random() > 0.65) {
+                    const evts = ['Signal boost', 'Position refined', 'Movement detected', 'Classification updated'];
+                    t.history.unshift({ time: new Date(), event: evts[Math.floor(Math.random() * evts.length)] });
+                    if (t.history.length > 10) t.history.pop();
+                }
+            });
+            
+            // Drone stats drift
+            state.drones.forEach(d => {
+                d.battery = Math.max(12, d.battery - Math.random() * 0.4);
+                d.cpu = Math.max(20, Math.min(75, d.cpu + (Math.random() - 0.5) * 8));
+                d.temp = Math.max(38, Math.min(58, d.temp + (Math.random() - 0.5) * 3));
+                d.uptime += 2.5;
+            });
+            
+            state.meshStrength = Math.floor(88 + Math.random() * 11);
+            updateStats();
+        }
+
+        init();
+    </script>
+</body>
+</html>
